@@ -1,0 +1,229 @@
+{% extends 'base.html' %}
+
+{% block title %}Knowledge Gap Radar – MANUVAULT Supervisor{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-4 py-4">
+
+  <!-- Header -->
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+      <h4 class="fw-bold mb-1 text-dark">
+        <i class="bi bi-radar text-warning me-2"></i>Knowledge Gap Radar & Plant Logs
+      </h4>
+      <p class="text-secondary small mb-0">Supervisor dashboard monitoring plant documentation coverage, unresolved technician queries, and evidentiary logs.</p>
+    </div>
+    <div class="d-flex gap-2">
+      <a href="/inspections/review-center/" class="btn btn-warning btn-sm fw-bold">
+        <i class="bi bi-clipboard-check me-1"></i> InspectAI Review Center
+      </a>
+      <a href="/inspections/overrides/" class="btn btn-outline-dark btn-sm">
+        <i class="bi bi-shield-check me-1"></i> Overrides Ledger
+      </a>
+      <a href="/inspections/analytics/" class="btn btn-outline-primary btn-sm">
+        <i class="bi bi-graph-up-arrow me-1"></i> Quality Analytics
+      </a>
+    </div>
+  </div>
+
+  <!-- KPI Tiles -->
+  <div class="row g-3 mb-4">
+    <div class="col-sm-6 col-xl-3">
+      <div class="card border-0 shadow-sm p-3">
+        <div class="d-flex justify-content-between align-items-center">
+          <div>
+            <div class="text-secondary small fw-bold text-uppercase">Total Inquiries</div>
+            <div class="display-6 fw-bold text-dark" id="kpiTotal">0</div>
+          </div>
+          <div class="bg-light p-3 rounded text-primary fs-3"><i class="bi bi-chat-left-text"></i></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-sm-6 col-xl-3">
+      <div class="card border-0 shadow-sm p-3">
+        <div class="d-flex justify-content-between align-items-center">
+          <div>
+            <div class="text-secondary small fw-bold text-uppercase">Answered</div>
+            <div class="display-6 fw-bold text-success" id="kpiAnswered">0</div>
+          </div>
+          <div class="bg-light p-3 rounded text-success fs-3"><i class="bi bi-check-circle"></i></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-sm-6 col-xl-3">
+      <div class="card border-0 shadow-sm p-3">
+        <div class="d-flex justify-content-between align-items-center">
+          <div>
+            <div class="text-secondary small fw-bold text-uppercase">Documentation Gaps</div>
+            <div class="display-6 fw-bold text-danger" id="kpiGaps">0</div>
+          </div>
+          <div class="bg-light p-3 rounded text-danger fs-3"><i class="bi bi-exclamation-octagon"></i></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-sm-6 col-xl-3">
+      <div class="card border-0 shadow-sm p-3">
+        <div class="d-flex justify-content-between align-items-center">
+          <div>
+            <div class="text-secondary small fw-bold text-uppercase">Plant Answer Rate</div>
+            <div class="display-6 fw-bold text-primary" id="kpiRate">0.0%</div>
+          </div>
+          <div class="bg-light p-3 rounded text-primary fs-3"><i class="bi bi-graph-up"></i></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-4 mb-4">
+    <!-- Machine Answer Rate Stacked Bars -->
+    <div class="col-lg-6">
+      <div class="card border-0 shadow-sm h-100">
+        <div class="card-header bg-white p-3 border-bottom">
+          <h6 class="fw-bold mb-0 text-dark"><i class="bi bi-bar-chart-steps me-2"></i>Documentation Coverage by Machine</h6>
+        </div>
+        <div class="card-body p-4" id="machineBarsContainer">
+          <div class="text-center py-4 text-muted small">Loading machine metrics...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Documentation Gaps (Repeated Unanswered Queries) -->
+    <div class="col-lg-6">
+      <div class="card border-0 shadow-sm h-100">
+        <div class="card-header bg-white p-3 border-bottom d-flex justify-content-between align-items-center">
+          <h6 class="fw-bold mb-0 text-danger"><i class="bi bi-lightning-charge me-2"></i>Documentation Gap Alerts</h6>
+          <span class="badge bg-danger small">Repeated Unanswered</span>
+        </div>
+        <div class="card-body p-0" id="documentationGapsList" style="max-height: 280px; overflow-y: auto;">
+          <div class="text-center py-4 text-muted small">Loading documentation gaps...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Plant-wide Question Logs Table -->
+  <div class="card border shadow-sm mb-4" style="border-color: #cbd5e1;">
+    <div class="card-header text-white p-3 d-flex flex-wrap justify-content-between align-items-center gap-2" style="background-color: #0b1f3a; border-bottom: 2px solid #1e3a8a;">
+      <h6 class="fw-bold mb-0"><i class="bi bi-journal-text me-2"></i>Plant-Wide Evidentiary Query Logs</h6>
+      
+      <!-- Filters -->
+      <div class="d-flex flex-wrap gap-2 align-items-center">
+        <select class="form-select form-select-sm" id="filterMachine" style="width: 140px;">
+          <option value="">All Machines</option>
+          {% for m in machines %}
+          <option value="{{ m.machine_id }}">{{ m.name }}</option>
+          {% endfor %}
+        </select>
+
+        <select class="form-select form-select-sm" id="filterStatus" style="width: 150px;">
+          <option value="">All Statuses</option>
+          <option value="ANSWERED">Answered</option>
+          <option value="INSUFFICIENT_EVIDENCE">Insufficient Evidence</option>
+        </select>
+
+        <div class="form-check form-switch text-white small mb-0">
+          <input class="form-check-input" type="checkbox" id="filterUnanswered">
+          <label class="form-check-label" for="filterUnanswered">Gaps Only</label>
+        </div>
+
+        <button class="btn btn-sm btn-safety" id="filterApplyBtn">Filter</button>
+      </div>
+    </div>
+
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light small text-uppercase">
+          <tr>
+            <th>Timestamp</th>
+            <th>Machine</th>
+            <th>Technician</th>
+            <th>Query</th>
+            <th>Status</th>
+            <th>Evidence</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="logsTableBody">
+          <tr><td colspan="7" class="text-center text-muted py-4">Loading logs...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Table Footer with Live Pagination -->
+    <div class="card-footer bg-white d-flex flex-wrap justify-content-between align-items-center py-2 px-3 border-top" id="logsPaginationContainer">
+      <div class="small text-muted" id="logsCountDisplay">Loading query logs...</div>
+      <div class="btn-group btn-group-sm" role="group">
+        <button type="button" class="btn btn-outline-secondary" id="logsPrevBtn" disabled>
+          <i class="bi bi-chevron-left me-1"></i> Previous
+        </button>
+        <button type="button" class="btn btn-outline-secondary" id="logsNextBtn" disabled>
+          Next <i class="bi bi-chevron-right ms-1"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Offcanvas Detail Drawer -->
+<div class="offcanvas offcanvas-end" tabindex="-1" id="logDetailDrawer" style="width: 550px;">
+  <div class="offcanvas-header text-white p-3" style="background-color: #0b1f3a;">
+    <h5 class="offcanvas-title fw-bold">Query Evidentiary Audit</h5>
+    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+  </div>
+  <div class="offcanvas-body p-4">
+    <div class="mb-3">
+      <label class="small fw-bold text-muted text-uppercase">Question Asked</label>
+      <div class="fw-semibold text-dark fs-6" id="drawerQuestion">--</div>
+    </div>
+
+    <div class="row g-2 mb-3">
+      <div class="col-6">
+        <label class="small fw-bold text-muted text-uppercase">Machine</label>
+        <div id="drawerMachine" class="small fw-bold">--</div>
+      </div>
+      <div class="col-6">
+        <label class="small fw-bold text-muted text-uppercase">Status</label>
+        <div id="drawerStatus">--</div>
+      </div>
+      <div class="col-6">
+        <label class="small fw-bold text-muted text-uppercase">Evidence Level</label>
+        <div id="drawerEvidence" class="small">--</div>
+      </div>
+      <div class="col-6">
+        <label class="small fw-bold text-muted text-uppercase">Pipeline Latency</label>
+        <div id="drawerLatency" class="small">--</div>
+      </div>
+    </div>
+
+    <hr>
+
+    <div class="mb-3">
+      <label class="small fw-bold text-muted text-uppercase">System Response</label>
+      <div class="p-3 bg-light rounded text-dark small" id="drawerAnswer" style="line-height: 1.6;">--</div>
+    </div>
+
+    <!-- Action Card in Drawer -->
+    <div class="mb-3 d-none" id="drawerActionCard">
+      <label class="small fw-bold text-muted text-uppercase">Maintenance Card</label>
+      <div class="p-3 border rounded bg-white">
+        <h6 class="fw-bold mb-2 small text-primary" id="drawerActionTitle">Procedure</h6>
+        <div class="small" id="drawerActionSteps"></div>
+      </div>
+    </div>
+
+    <div>
+      <label class="small fw-bold text-muted text-uppercase mb-2">Verified Passages</label>
+      <div id="drawerSources"></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="/static/js/supervisor.js"></script>
+{% endblock %}
+

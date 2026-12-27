@@ -1,0 +1,249 @@
+{% extends 'base.html' %}
+
+{% block title %}Supervisor Overrides Ledger – InspectAI{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-4 py-4">
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+      <h3 class="fw-bold mb-1 text-light">
+        <i class="bi bi-shield-check text-warning me-2"></i>Supervisor Overrides & Admin Governance Ledger
+      </h3>
+      <p class="text-secondary small mb-0">
+        Multi-tier governance tracking when supervisors correct AI predictions &bull;
+        {% if user.role == 'ADMIN' %}
+        <span class="badge bg-danger">ADMIN DECISION AUTHORITY ACTIVE</span>
+        {% else %}
+        <span class="badge bg-secondary">READ-ONLY AUDIT VIEW</span>
+        {% endif %}
+      </p>
+    </div>
+    <div>
+      <span class="badge bg-warning text-dark font-monospace px-3 py-2 fs-6" id="pendingCounterBadge">
+        0 Pending Admin Approval
+      </span>
+    </div>
+  </div>
+
+  <!-- Filter Tabs -->
+  <div class="card bg-dark border-secondary shadow-sm mb-4">
+    <div class="card-body p-2 d-flex justify-content-between align-items-center">
+      <ul class="nav nav-pills small" id="overrideTabs">
+        <li class="nav-item">
+          <button class="nav-link active py-1 px-3 text-light" onclick="switchFilter('ALL', this)">All Overrides</button>
+        </li>
+        <li class="nav-item">
+          <button class="nav-link py-1 px-3 text-warning" onclick="switchFilter('PENDING', this)">
+            <i class="bi bi-hourglass-split me-1"></i> Pending Admin Approval
+          </button>
+        </li>
+        <li class="nav-item">
+          <button class="nav-link py-1 px-3 text-success" onclick="switchFilter('APPROVED', this)">
+            <i class="bi bi-check-circle me-1"></i> Admin Approved
+          </button>
+        </li>
+        <li class="nav-item">
+          <button class="nav-link py-1 px-3 text-danger" onclick="switchFilter('REJECTED', this)">
+            <i class="bi bi-x-circle me-1"></i> Admin Rejected
+          </button>
+        </li>
+      </ul>
+      <button class="btn btn-outline-secondary btn-sm" onclick="loadOverrides()">
+        <i class="bi bi-arrow-clockwise"></i>
+      </button>
+    </div>
+  </div>
+
+  <!-- Overrides Table -->
+  <div class="card bg-dark border-secondary shadow">
+    <div class="card-header border-secondary d-flex justify-content-between align-items-center py-2">
+      <span class="small fw-bold text-uppercase text-light">
+        <i class="bi bi-journal-check text-warning me-1"></i> Registered Supervisor Overrides
+      </span>
+      <span class="badge bg-secondary font-monospace" id="ledgerCountBadge">0 Entries</span>
+    </div>
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table table-dark table-hover align-middle mb-0 font-monospace small">
+          <thead class="table-secondary text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">
+            <tr>
+              <th>Specimen</th>
+              <th>Inspection ID</th>
+              <th>Original AI Verdict</th>
+              <th>AI Confidence</th>
+              <th>Supervisor Override</th>
+              <th>Review Rationale</th>
+              <th>Admin Governance</th>
+              {% if user.role == 'ADMIN' %}
+              <th class="text-end">Admin Action</th>
+              {% endif %}
+            </tr>
+          </thead>
+          <tbody id="overridesTableBody">
+            <tr><td colspan="8" class="text-center py-4 text-muted">Loading overrides ledger...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Admin Decision Modal -->
+{% if user.role == 'ADMIN' %}
+<div class="modal fade" id="adminDecisionModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content bg-dark border-secondary text-light">
+      <div class="modal-header border-secondary py-2">
+        <h6 class="modal-title font-monospace" id="decisionModalTitle">Administrator Override Governance</h6>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body p-4">
+        <p class="small text-secondary mb-3" id="decisionModalPrompt">
+          Evaluating override on inspection.
+        </p>
+        <div class="mb-3">
+          <label class="form-label small fw-bold text-light">Administrator Governance Notes / Rationale</label>
+          <textarea class="form-control bg-black border-secondary text-light small" id="adminNotesInput" rows="3" placeholder="Enter official engineering audit rationale for this governance decision..."></textarea>
+        </div>
+        <div class="alert alert-info py-2 px-3 small mb-0">
+          <i class="bi bi-shield-lock me-1"></i> Approving validates the supervisor's verdict as official plant ground truth. Rejecting formally upholds the AI's original classification.
+        </div>
+      </div>
+      <div class="modal-footer border-secondary py-2">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-danger btn-sm fw-bold" id="btnRejectDecision" onclick="submitDecision('REJECTED')">
+          <i class="bi bi-x-circle me-1"></i> Reject Override
+        </button>
+        <button type="button" class="btn btn-success btn-sm fw-bold" id="btnApproveDecision" onclick="submitDecision('APPROVED')">
+          <i class="bi bi-check-circle me-1"></i> Approve Override
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  let currentFilter = 'ALL';
+  let activeReviewId = null;
+  const userRole = '{{ user.role }}';
+
+  function loadOverrides() {
+    fetch(`/api/v1/overrides?adminApproval=${currentFilter}`, {
+      headers: { 'X-CSRFToken': '{{ csrf_token }}' }
+    })
+    .then(res => res.json())
+    .then(data => {
+      renderOverrides(data);
+    })
+    .catch(err => {
+      document.getElementById('overridesTableBody').innerHTML = '<tr><td colspan="8" class="text-center text-danger py-4">Failed to load overrides ledger</td></tr>';
+    });
+  }
+
+  function renderOverrides(items) {
+    const tbody = document.getElementById('overridesTableBody');
+    document.getElementById('ledgerCountBadge').innerText = items.length + ' Entries';
+    
+    // Calculate pending count
+    const pendingCount = items.filter(it => it.adminApproval === 'PENDING').length;
+    document.getElementById('pendingCounterBadge').innerText = pendingCount + ' Pending Admin Approval';
+
+    if (!items.length) {
+      tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-4">No supervisor overrides found for this filter tab.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = '';
+    items.forEach(it => {
+      const isAiDef = (it.aiPrediction === 'Defective');
+      const aiBadge = isAiDef ? '<span class="badge bg-danger">Defective</span>' : '<span class="badge bg-success">Normal</span>';
+      
+      const isSupDef = (it.reviewedClass === 'Defective');
+      const supBadge = isSupDef ? '<span class="badge bg-danger">Defective</span>' : '<span class="badge bg-success">Normal</span>';
+
+      let adminBadge = '<span class="badge bg-warning text-dark"><i class="bi bi-hourglass me-1"></i>PENDING</span>';
+      if (it.adminApproval === 'APPROVED') {
+        adminBadge = `<span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>APPROVED by ${it.adminApprover || 'admin'}</span>`;
+      } else if (it.adminApproval === 'REJECTED') {
+        adminBadge = `<span class="badge bg-danger"><i class="bi bi-x-circle me-1"></i>REJECTED by ${it.adminApprover || 'admin'}</span>`;
+      }
+
+      const thumb = it.thumbnail ? `<img src="${it.thumbnail}" class="rounded border border-secondary" style="width: 36px; height: 36px; object-fit: cover;">` : '<span class="text-muted">-</span>';
+
+      let adminActionCol = '';
+      if (userRole === 'ADMIN') {
+        if (it.adminApproval === 'PENDING') {
+          adminActionCol = `
+            <td class="text-end">
+              <button class="btn btn-sm btn-primary py-0 px-2 fw-bold" onclick="openDecisionModal('${it.id}', '${it.inspectionId}', '${it.supervisor}', '${it.reviewedClass}')">
+                <i class="bi bi-shield-check me-1"></i> Govern
+              </button>
+            </td>
+          `;
+        } else {
+          adminActionCol = `<td class="text-end text-muted small"><i class="bi bi-lock me-1"></i>Decided</td>`;
+        }
+      }
+
+      tbody.innerHTML += `
+        <tr>
+          <td>${thumb}</td>
+          <td class="fw-bold text-info">${it.inspectionId}</td>
+          <td>${aiBadge}</td>
+          <td class="text-secondary">${(it.aiConfidence * 100).toFixed(1)}%</td>
+          <td><span class="text-warning fw-bold">${supBadge}</span> <span class="text-muted small">by ${it.supervisor}</span></td>
+          <td class="text-light" style="max-width: 220px; white-space: normal;">"${it.supervisorComments || 'No comments'}"</td>
+          <td>${adminBadge}</td>
+          ${adminActionCol}
+        </tr>
+      `;
+    });
+  }
+
+  function switchFilter(val, btnEl) {
+    currentFilter = val;
+    document.querySelectorAll('#overrideTabs .nav-link').forEach(el => el.classList.remove('active'));
+    btnEl.classList.add('active');
+    loadOverrides();
+  }
+
+  function openDecisionModal(reviewId, inspId, supervisor, reviewedClass) {
+    activeReviewId = reviewId;
+    document.getElementById('decisionModalTitle').innerText = 'Admin Decision: ' + inspId;
+    document.getElementById('decisionModalPrompt').innerHTML = `
+      Supervisor <strong>${supervisor}</strong> corrected AI verdict to <strong>${reviewedClass}</strong>.<br>
+      Please choose whether to <strong>Approve</strong> or <strong>Reject</strong> this override:
+    `;
+    document.getElementById('adminNotesInput').value = '';
+    new bootstrap.Modal(document.getElementById('adminDecisionModal')).show();
+  }
+
+  function submitDecision(approval) {
+    if (!activeReviewId) return;
+    const notes = document.getElementById('adminNotesInput').value;
+
+    fetch(`/api/v1/reviews/${activeReviewId}/admin-approval`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': '{{ csrf_token }}'
+      },
+      body: JSON.stringify({ approval: approval, notes: notes })
+    })
+    .then(res => res.json())
+    .then(data => {
+      bootstrap.Modal.getInstance(document.getElementById('adminDecisionModal')).hide();
+      loadOverrides();
+    })
+    .catch(err => {
+      alert("Error submitting admin governance decision: " + err);
+    });
+  }
+
+  window.addEventListener('DOMContentLoaded', loadOverrides);
+</script>
+{% endblock %}
+

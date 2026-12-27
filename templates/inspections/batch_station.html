@@ -1,0 +1,225 @@
+{% extends 'base.html' %}
+
+{% block title %}Batch Inspection Engine – InspectAI{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-4 py-4">
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+      <h3 class="fw-bold mb-1 text-light">
+        <i class="bi bi-stack text-info me-2"></i>Batch Inspection Processing Engine
+      </h3>
+      <p class="text-secondary small mb-0">
+        Asynchronous processing up to 20 images &bull; Fault tolerant with per-file diagnostics &bull; Product: <span class="badge bg-secondary font-monospace">P-PLATE01</span>
+      </p>
+    </div>
+    <div class="d-flex gap-2">
+      <a href="/inspections/specimen/" class="btn btn-outline-info btn-sm">
+        <i class="bi bi-search me-1"></i> Single Specimen
+      </a>
+      <a href="/inspections/history/" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-clock-history me-1"></i> History
+      </a>
+    </div>
+  </div>
+
+  <div class="row g-4">
+    <!-- Batch Upload Card -->
+    <div class="col-lg-5">
+      <div class="card bg-dark border-secondary shadow h-100">
+        <div class="card-header border-secondary py-2">
+          <span class="small fw-bold text-uppercase text-light">
+            <i class="bi bi-cloud-upload text-info me-1"></i> Multi-File Ingestion
+          </span>
+        </div>
+        <div class="card-body p-4">
+          <div class="border border-2 border-dashed border-secondary rounded p-4 text-center mb-3" id="batchDropZone" style="cursor: pointer; background-color: #0b1329;">
+            <i class="bi bi-collection fs-1 text-info mb-2"></i>
+            <h6 class="text-light fw-bold mb-1">Select or drop up to 20 images</h6>
+            <p class="text-secondary small mb-3">Accepts PNG / JPEG &bull; Validates each image individually</p>
+            <input type="file" id="batchFileInput" class="d-none" multiple accept=".png,.jpg,.jpeg">
+            <button class="btn btn-outline-info btn-sm" onclick="document.getElementById('batchFileInput').click()">
+              <i class="bi bi-folder2-open me-1"></i> Choose Images
+            </button>
+          </div>
+
+          <div id="fileSelectionSummary" class="p-3 rounded bg-black border border-secondary mb-3 d-none">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span class="small fw-bold text-light">Files Selected:</span>
+              <span class="badge bg-info font-monospace" id="selectedFilesCount">0</span>
+            </div>
+            <ul class="list-unstyled small text-secondary mb-0" id="selectedFilesList" style="max-height: 120px; overflow-y: auto;"></ul>
+          </div>
+
+          <button class="btn btn-primary w-100 fw-bold py-2" id="btnStartBatch" onclick="submitBatch()" disabled>
+            <i class="bi bi-play-circle me-1"></i> Run Batch Inspection Run
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Batch Run Telemetry -->
+    <div class="col-lg-7">
+      <div class="card bg-dark border-secondary shadow h-100">
+        <div class="card-header border-secondary d-flex justify-content-between align-items-center py-2">
+          <span class="small fw-bold text-uppercase text-light">
+            <i class="bi bi-activity text-info me-1"></i> Batch Execution Telemetry
+          </span>
+          <span class="badge bg-secondary font-monospace" id="batchStateBadge">IDLE</span>
+        </div>
+        <div class="card-body p-4">
+
+          <!-- Counters -->
+          <div class="row g-2 mb-3">
+            <div class="col-3">
+              <div class="p-2 rounded bg-black border border-secondary text-center">
+                <div class="text-muted small" style="font-size: 0.68rem;">TOTAL FILES</div>
+                <div class="fs-5 fw-bold text-light font-monospace" id="cntTotal">0</div>
+              </div>
+            </div>
+            <div class="col-3">
+              <div class="p-2 rounded bg-black border border-secondary text-center">
+                <div class="text-muted small" style="font-size: 0.68rem;">COMPLETED</div>
+                <div class="fs-5 fw-bold text-success font-monospace" id="cntCompleted">0</div>
+              </div>
+            </div>
+            <div class="col-3">
+              <div class="p-2 rounded bg-black border border-secondary text-center">
+                <div class="text-muted small" style="font-size: 0.68rem;">REJECTED</div>
+                <div class="fs-5 fw-bold text-warning font-monospace" id="cntRejected">0</div>
+              </div>
+            </div>
+            <div class="col-3">
+              <div class="p-2 rounded bg-black border border-secondary text-center">
+                <div class="text-muted small" style="font-size: 0.68rem;">DEFECT RATE</div>
+                <div class="fs-5 fw-bold text-danger font-monospace" id="cntDefectRate">0.0%</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Progress Bar -->
+          <div class="progress bg-black border border-secondary mb-3" style="height: 10px;">
+            <div class="progress-bar progress-bar-striped progress-bar-animated bg-info" id="batchProgressBar" style="width: 0%;"></div>
+          </div>
+
+          <!-- Items Table -->
+          <div class="table-responsive" style="max-height: 280px;">
+            <table class="table table-sm table-dark table-hover small mb-0 font-monospace">
+              <thead>
+                <tr>
+                  <th>Status</th>
+                  <th>Filename</th>
+                  <th>AI Verdict</th>
+                  <th>Confidence</th>
+                  <th>Defect Prob</th>
+                </tr>
+              </thead>
+              <tbody id="batchItemsTableBody">
+                <tr><td colspan="5" class="text-muted text-center py-4">No active batch run</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  let selectedBatchFiles = [];
+
+  const fileInput = document.getElementById('batchFileInput');
+  const dropZone = document.getElementById('batchDropZone');
+  const btnStart = document.getElementById('btnStartBatch');
+
+  dropZone.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', (e) => {
+    handleFiles(Array.from(e.target.files));
+  });
+
+  dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.style.borderColor = '#06b6d4'; });
+  dropZone.addEventListener('dragleave', () => { dropZone.style.borderColor = '#475569'; });
+  dropZone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropZone.style.borderColor = '#475569';
+    if (e.dataTransfer.files) {
+      handleFiles(Array.from(e.dataTransfer.files));
+    }
+  });
+
+  function handleFiles(files) {
+    if (files.length > 20) {
+      alert("Exceeded maximum of 20 images per batch run. Truncating to first 20.");
+      files = files.slice(0, 20);
+    }
+    selectedBatchFiles = files;
+    document.getElementById('fileSelectionSummary').classList.remove('d-none');
+    document.getElementById('selectedFilesCount').innerText = files.length;
+    
+    const listEl = document.getElementById('selectedFilesList');
+    listEl.innerHTML = '';
+    files.forEach(f => {
+      listEl.innerHTML += `<li><i class="bi bi-file-earmark-image me-1 text-info"></i>${f.name} <span class="text-muted">(${(f.size/1024).toFixed(0)}KB)</span></li>`;
+    });
+    btnStart.disabled = (files.length === 0);
+  }
+
+  function submitBatch() {
+    if (!selectedBatchFiles.length) return;
+
+    const formData = new FormData();
+    selectedBatchFiles.forEach(f => formData.append('files', f));
+    formData.append('productId', 'P-PLATE01');
+
+    document.getElementById('batchStateBadge').innerText = 'PROCESSING';
+    document.getElementById('batchStateBadge').className = 'badge bg-warning text-dark font-monospace';
+    document.getElementById('batchProgressBar').style.width = '50%';
+
+    fetch('/api/v1/batches', {
+      method: 'POST',
+      headers: { 'X-CSRFToken': '{{ csrf_token }}' },
+      body: formData
+    })
+    .then(res => res.json())
+    .then(data => {
+      document.getElementById('batchProgressBar').style.width = '100%';
+      document.getElementById('batchStateBadge').innerText = data.batch.status;
+      document.getElementById('batchStateBadge').className = (data.batch.status === 'COMPLETED') ? 'badge bg-success font-monospace' : 'badge bg-warning font-monospace text-dark';
+
+      document.getElementById('cntTotal').innerText = data.batch.total_files;
+      document.getElementById('cntCompleted').innerText = data.batch.completed_files;
+      document.getElementById('cntRejected').innerText = data.batch.rejected_files;
+
+      const items = data.items || [];
+      const defectiveCount = items.filter(it => it.predicted_class === 'Defective').length;
+      const defectRate = items.length ? ((defectiveCount / items.length) * 100).toFixed(1) + '%' : '0.0%';
+      document.getElementById('cntDefectRate').innerText = defectRate;
+
+      const tbody = document.getElementById('batchItemsTableBody');
+      tbody.innerHTML = '';
+      items.forEach(it => {
+        const isDef = (it.predicted_class === 'Defective');
+        const badge = isDef ? '<span class="badge bg-danger">Defective</span>' : '<span class="badge bg-success">Normal</span>';
+        tbody.innerHTML += `
+          <tr>
+            <td><span class="badge bg-success">${it.status}</span></td>
+            <td>${it.original_filename}</td>
+            <td>${badge}</td>
+            <td>${(it.confidence * 100).toFixed(1)}%</td>
+            <td>${(it.defect_probability * 100).toFixed(1)}%</td>
+          </tr>
+        `;
+      });
+    })
+    .catch(err => {
+      console.error(err);
+      document.getElementById('batchStateBadge').innerText = 'ERROR';
+      document.getElementById('batchStateBadge').className = 'badge bg-danger font-monospace';
+    });
+  }
+</script>
+{% endblock %}
+

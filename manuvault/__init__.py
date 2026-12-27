@@ -1,0 +1,2 @@
+# MANUVAULT package initialization
+

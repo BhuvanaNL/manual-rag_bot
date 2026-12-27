@@ -1,0 +1,202 @@
+{% extends 'base.html' %}
+
+{% block title %}Plant-Wide Quality Analytics – InspectAI{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-4 py-4">
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+      <h3 class="fw-bold mb-1 text-light">
+        <i class="bi bi-graph-up-arrow text-info me-2"></i>Plant-Wide Quality & Yield Analytics
+      </h3>
+      <p class="text-secondary small mb-0">
+        Live inspection throughput, yield metrics, supervisor agreement telemetry, and governance audit counters
+      </p>
+    </div>
+    <div class="d-flex gap-2">
+      <a href="/inspections/evaluation/" class="btn btn-outline-info btn-sm">
+        <i class="bi bi-check2-circle me-1"></i> Model Benchmarks
+      </a>
+      <a href="/inspections/overrides/" class="btn btn-outline-warning btn-sm">
+        <i class="bi bi-shield-check me-1"></i> Overrides Ledger
+      </a>
+    </div>
+  </div>
+
+  <!-- Key KPI Metrics Row -->
+  <div class="row g-3 mb-4">
+    <div class="col-md-3">
+      <div class="card bg-dark border-secondary p-3 shadow text-center">
+        <div class="text-secondary small text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">Total Plant Inspections</div>
+        <div class="fs-2 fw-bold text-light font-monospace" id="kpiTotal">0</div>
+        <div class="small text-muted" id="kpiCompleted">0 Completed Runs</div>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="card bg-dark border-secondary p-3 shadow text-center">
+        <div class="text-secondary small text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">Overall Defect Rate</div>
+        <div class="fs-2 fw-bold text-danger font-monospace" id="kpiDefectRate">0.0%</div>
+        <div class="small text-muted" id="kpiDefectCount">0 Defective Specimens</div>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="card bg-dark border-secondary p-3 shadow text-center">
+        <div class="text-secondary small text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">Supervisor Agreement</div>
+        <div class="fs-2 fw-bold text-success font-monospace" id="kpiAgreement">100.0%</div>
+        <div class="small text-muted" id="kpiConfirmed">Model vs Supervisor</div>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="card bg-dark border-secondary p-3 shadow text-center">
+        <div class="text-secondary small text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">Pending Admin Approvals</div>
+        <div class="fs-2 fw-bold text-warning font-monospace" id="kpiPendingApprovals">0</div>
+        <div class="small text-muted" id="kpiTotalOverrides">Total Overrides: 0</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Charts Row -->
+  <div class="row g-4 mb-4">
+    <!-- Trend Chart -->
+    <div class="col-lg-8">
+      <div class="card bg-dark border-secondary shadow h-100">
+        <div class="card-header border-secondary py-2 d-flex justify-content-between align-items-center">
+          <span class="small fw-bold text-uppercase text-light">
+            <i class="bi bi-bar-chart-line text-info me-1"></i> 7-Day Inspection Volume & Defect Trends
+          </span>
+          <span class="badge bg-secondary font-monospace">DAILY AGGREGATE</span>
+        </div>
+        <div class="card-body p-3">
+          <div style="height: 280px;">
+            <canvas id="trendChart"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Agreement & Defect Breakdown -->
+    <div class="col-lg-4">
+      <div class="card bg-dark border-secondary shadow h-100">
+        <div class="card-header border-secondary py-2">
+          <span class="small fw-bold text-uppercase text-light">
+            <i class="bi bi-pie-chart text-info me-1"></i> Specimen Defect Distribution
+          </span>
+        </div>
+        <div class="card-body p-3 d-flex flex-column align-items-center justify-content-center">
+          <div style="width: 200px; height: 200px;" class="mb-3">
+            <canvas id="distributionPieChart"></canvas>
+          </div>
+          <div class="d-flex justify-content-around w-100 text-center small font-monospace">
+            <div><span class="badge bg-success">Normal</span> <span id="lblNormalPct">--</span></div>
+            <div><span class="badge bg-danger">Defective</span> <span id="lblDefectPct">--</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  let trendChartInstance = null;
+  let pieChartInstance = null;
+
+  function loadAnalytics() {
+    // 1. Overview KPIs
+    fetch('/api/v1/analytics/overview', { headers: { 'X-CSRFToken': '{{ csrf_token }}' } })
+      .then(res => res.json())
+      .then(data => {
+        document.getElementById('kpiTotal').innerText = data.totalInspections;
+        document.getElementById('kpiCompleted').innerText = data.completedInspections + ' Completed Runs';
+        document.getElementById('kpiDefectRate').innerText = data.defectRate + '%';
+        document.getElementById('kpiDefectCount').innerText = data.defectiveCount + ' Defective / ' + data.normalCount + ' Normal';
+        document.getElementById('kpiAgreement').innerText = data.agreementRate + '%';
+        document.getElementById('kpiConfirmed').innerText = data.confirmedReviews + ' Confirmed Reviews';
+        document.getElementById('kpiPendingApprovals').innerText = data.pendingAdminApprovals;
+        document.getElementById('kpiTotalOverrides').innerText = 'Total Overrides: ' + data.totalOverrides;
+
+        renderPieChart(data.normalCount, data.defectiveCount);
+      });
+
+    // 2. Trend series
+    fetch('/api/v1/analytics/trends', { headers: { 'X-CSRFToken': '{{ csrf_token }}' } })
+      .then(res => res.json())
+      .then(trends => {
+        renderTrendChart(trends);
+      });
+  }
+
+  function renderTrendChart(trends) {
+    const labels = trends.map(t => t.date);
+    const normalData = trends.map(t => t.normal);
+    const defectData = trends.map(t => t.defective);
+
+    const ctx = document.getElementById('trendChart').getContext('2d');
+    if (trendChartInstance) trendChartInstance.destroy();
+
+    trendChartInstance = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: labels,
+        datasets: [
+          {
+            label: 'Normal Plates',
+            data: normalData,
+            backgroundColor: '#10b981',
+            borderRadius: 4
+          },
+          {
+            label: 'Defective Plates',
+            data: defectData,
+            backgroundColor: '#ef4444',
+            borderRadius: 4
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { labels: { color: '#94a3b8' } }
+        },
+        scales: {
+          x: { stacked: true, grid: { color: '#1e293b' }, ticks: { color: '#94a3b8' } },
+          y: { stacked: true, grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', precision: 0 } }
+        }
+      }
+    });
+  }
+
+  function renderPieChart(norm, defect) {
+    const total = norm + defect;
+    document.getElementById('lblNormalPct').innerText = total ? ((norm / total) * 100).toFixed(0) + '%' : '0%';
+    document.getElementById('lblDefectPct').innerText = total ? ((defect / total) * 100).toFixed(0) + '%' : '0%';
+
+    const ctx = document.getElementById('distributionPieChart').getContext('2d');
+    if (pieChartInstance) pieChartInstance.destroy();
+
+    pieChartInstance = new Chart(ctx, {
+      type: 'doughnut',
+      data: {
+        labels: ['Normal', 'Defective'],
+        datasets: [{
+          data: [norm, defect],
+          backgroundColor: ['#10b981', '#ef4444'],
+          borderColor: '#0f172a',
+          borderWidth: 2
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        cutout: '70%'
+      }
+    });
+  }
+
+  window.addEventListener('DOMContentLoaded', loadAnalytics);
+</script>
+{% endblock %}
+

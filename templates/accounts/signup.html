@@ -1,0 +1,246 @@
+{% extends 'base.html' %}
+
+{% block title %}Enroll Biometrics – MANUVAULT{% endblock %}
+
+{% block extra_head %}
+<!-- Local face-api.js with CDN fallback -->
+<script src="/static/js/face-api.min.js"></script>
+<script>
+if (typeof faceapi === 'undefined') {
+  document.write('<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.12/dist/face-api.min.js"><\/script>');
+}
+</script>
+{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+  <div class="row justify-content-center">
+    <div class="col-lg-10">
+
+      <!-- Registration Form Card -->
+      <div class="card shadow-sm border" id="registrationCard" style="border-color: #cbd5e1;">
+        <div class="card-header text-white p-3" style="background-color: #0b1f3a; border-bottom: 2px solid #1e3a8a;">
+          <div class="d-flex align-items-center">
+            <i class="bi bi-person-bounding-box text-info fs-3 me-2"></i>
+            <div>
+              <h5 class="mb-0 fw-bold">Biometric Personnel Enrollment</h5>
+              <small class="text-light opacity-75">Link one verified face descriptor to your corporate account</small>
+            </div>
+          </div>
+        </div>
+
+        <div class="card-body p-4 bg-white">
+          <form id="signupForm">
+            {% csrf_token %}
+            <div class="row g-4">
+              <!-- Left Column: User Details -->
+              <div class="col-md-6">
+                <h6 class="fw-bold text-uppercase mb-3" style="font-size: 0.8rem; letter-spacing: 0.05em; color: #0b1f3a;">1. Personnel Identification</h6>
+                
+                <div class="mb-3">
+                  <label class="form-label small fw-semibold text-dark">Full Name</label>
+                  <input type="text" class="form-control" id="fullName" placeholder="e.g. John Doe" required>
+                </div>
+
+                <div class="mb-3">
+                  <label class="form-label small fw-semibold text-dark">Company Email</label>
+                  <input type="email" class="form-control" id="email" placeholder="e.g. jdoe@company.com" required>
+                  <div class="form-text small">Used for primary sign-in and audit logs.</div>
+                </div>
+
+                <div class="mb-3">
+                  <label class="form-label small fw-semibold text-dark">Username</label>
+                  <input type="text" class="form-control" id="username" placeholder="e.g. jdoe" required>
+                </div>
+
+                <div class="mb-3">
+                  <label class="form-label small fw-semibold text-dark">Security Password</label>
+                  <input type="password" class="form-control" id="password" placeholder="Min. 6 characters" minlength="6" required>
+                </div>
+
+                <div class="mb-3">
+                  <label class="form-label small fw-semibold text-dark">Role Authorization</label>
+                  <select class="form-select" id="roleSelect" required>
+                    <option value="ENGINEER" selected>ENGINEER – Manual Assistant & Technical Queries</option>
+                    <option value="SUPERVISOR">SUPERVISOR – Plant Analytics & Knowledge Radar</option>
+                    {% if allow_admin_signup %}
+                    <option value="ADMIN">ADMIN – Machine Registration & System Config</option>
+                    {% endif %}
+                  </select>
+                </div>
+              </div>
+
+              <!-- Right Column: Live Camera Biometrics -->
+              <div class="col-md-6">
+                <h6 class="fw-bold text-uppercase mb-3" style="font-size: 0.8rem; letter-spacing: 0.05em; color: #0b1f3a;">2. Biometric Face Scan & Liveness</h6>
+
+                <div class="camera-container mb-3">
+                  <video id="faceVideo" class="camera-video" autoplay playsinline muted></video>
+                  <div class="face-guide-oval" id="faceGuide"></div>
+                  <div class="camera-status-overlay" id="cameraStatus">Initializing biometric engine...</div>
+                </div>
+
+                <div class="d-flex gap-2">
+                  <button type="button" class="btn btn-outline-secondary btn-sm flex-grow-1" id="startScanBtn">
+                    <i class="bi bi-camera me-1"></i> Start Biometric Scan
+                  </button>
+                  <button type="button" class="btn btn-outline-secondary btn-sm" id="retryScanBtn">
+                    <i class="bi bi-arrow-clockwise"></i> Retry
+                  </button>
+                </div>
+
+                <div id="biometricFeedback" class="small mt-2 text-muted">
+                  <i class="bi bi-info-circle me-1"></i> Look directly at the camera and blink once to confirm liveness.
+                </div>
+              </div>
+            </div>
+
+            <hr class="my-4">
+
+            <div class="d-flex justify-content-between align-items-center">
+              <a href="/login/" class="text-secondary small text-decoration-none">Already registered? Sign in here</a>
+              <button type="submit" class="btn btn-safety px-4 py-2" id="submitBtn" disabled>
+                <i class="bi bi-shield-check me-1"></i> Complete Enrollment
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- Backup PIN Display Card (Shown once upon enrollment) -->
+      <div class="card shadow border d-none" id="pinDisplayCard" style="border-color: #cbd5e1;">
+        <div class="card-header text-white p-3 text-center" style="background-color: #0b1f3a;">
+          <i class="bi bi-check-circle-fill text-success display-4 d-block mb-2"></i>
+          <h4 class="fw-bold mb-0">Biometric Enrollment Successful!</h4>
+        </div>
+        <div class="card-body p-4 text-center bg-white">
+          <div class="alert alert-warning border p-3 text-start">
+            <h6 class="fw-bold text-dark"><i class="bi bi-exclamation-triangle-fill text-warning me-2"></i>SAVE YOUR BACKUP PIN NOW</h6>
+            <p class="small mb-0">
+              This PIN allows you to sign in when camera access is denied or lighting is poor.
+              <strong>This PIN will NEVER be displayed again.</strong>
+            </p>
+          </div>
+
+          <div class="my-4">
+            <span class="text-muted small d-block mb-1">YOUR UNIQUE BACKUP PIN</span>
+            <div class="display-4 fw-bold font-monospace tracking-wide" style="color: #0b1f3a;" id="displayPinValue">---000</div>
+          </div>
+
+          <button class="btn btn-outline-secondary px-4 me-2" id="copyPinBtn">
+            <i class="bi bi-clipboard me-1"></i> Copy PIN
+          </button>
+          <a href="/login/" class="btn btn-safety px-4" id="proceedToLoginBtn">
+            Proceed to Sign In <i class="bi bi-arrow-right ms-1"></i>
+          </a>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="/static/js/face_auth.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', async () => {
+  const client = new FaceAuthClient({
+    videoId: 'faceVideo',
+    statusId: 'cameraStatus',
+    guideId: 'faceGuide',
+    mode: 'signup'
+  });
+
+  let capturedDescriptor = null;
+  let capturedSnapshot = '';
+
+  const submitBtn = document.getElementById('submitBtn');
+  const startScanBtn = document.getElementById('startScanBtn');
+  const retryScanBtn = document.getElementById('retryScanBtn');
+  const signupForm = document.getElementById('signupForm');
+  const regCard = document.getElementById('registrationCard');
+  const pinCard = document.getElementById('pinDisplayCard');
+  const displayPinVal = document.getElementById('displayPinValue');
+  const copyPinBtn = document.getElementById('copyPinBtn');
+
+  async function runScan() {
+    startScanBtn.disabled = true;
+    capturedDescriptor = await client.scanFace();
+    startScanBtn.disabled = false;
+
+    if (capturedDescriptor && capturedDescriptor.length === 128) {
+      capturedSnapshot = client.captureSnapshotBase64();
+      submitBtn.disabled = false;
+      document.getElementById('biometricFeedback').innerHTML =
+        '<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i> Biometric profile verified & locked! Ready to enroll.</span>';
+    } else {
+      submitBtn.disabled = true;
+    }
+  }
+
+  startScanBtn.addEventListener('click', runScan);
+  retryScanBtn.addEventListener('click', runScan);
+
+  // Auto-init camera and models
+  await client.loadModels();
+  await client.startCamera();
+
+  signupForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!capturedDescriptor) {
+      alert('Biometric face scan is required before completing registration.');
+      return;
+    }
+
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Enrolling...';
+
+    const payload = {
+      full_name: document.getElementById('fullName').value.trim(),
+      username: document.getElementById('username').value.trim(),
+      email: document.getElementById('email').value.trim(),
+      password: document.getElementById('password').value,
+      role: document.getElementById('roleSelect').value,
+      face_descriptor: capturedDescriptor,
+      face_snapshot: capturedSnapshot
+    };
+
+    try {
+      const res = await fetch('/api/auth/signup/', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
+        },
+        body: JSON.stringify(payload)
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.detail ? (typeof data.detail === 'object' ? JSON.stringify(data.detail) : data.detail) : 'Registration failed');
+      }
+
+      // Show PIN once
+      client.stopCamera();
+      displayPinVal.textContent = data.plain_pin;
+      regCard.classList.add('d-none');
+      pinCard.classList.remove('d-none');
+
+    } catch (err) {
+      alert(`Registration Error: ${err.message}`);
+      submitBtn.disabled = false;
+      submitBtn.innerHTML = '<i class="bi bi-shield-check me-1"></i> Complete Enrollment';
+    }
+  });
+
+  copyPinBtn.addEventListener('click', () => {
+    navigator.clipboard.writeText(displayPinVal.textContent);
+    copyPinBtn.innerHTML = '<i class="bi bi-check me-1"></i> Copied!';
+    setTimeout(() => {
+      copyPinBtn.innerHTML = '<i class="bi bi-clipboard me-1"></i> Copy PIN';
+    }, 2000);
+  });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,309 @@
+{% extends 'base.html' %}
+
+{% block title %}Sign In – MANUVAULT{% endblock %}
+
+{% block extra_head %}
+<!-- Local face-api.js with CDN fallback -->
+<script src="/static/js/face-api.min.js"></script>
+<script>
+if (typeof faceapi === 'undefined') {
+  document.write('<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.12/dist/face-api.min.js"><\/script>');
+}
+</script>
+{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+  <div class="row justify-content-center">
+    <div class="col-md-6 col-lg-5">
+
+      <div class="card shadow-sm border" style="border-color: #cbd5e1;">
+        <div class="card-header text-white p-3 text-center" style="background-color: #0b1f3a; border-bottom: 2px solid #1e3a8a;">
+          <i class="bi bi-shield-lock-fill text-info fs-2 d-block mb-1"></i>
+          <h5 class="mb-0 fw-bold">Equipment Portal Sign In</h5>
+          <small class="text-light opacity-75">Sign in with your Company Email or Username</small>
+        </div>
+
+        <div class="card-body p-4 bg-white">
+          <!-- Auth Mode Tabs -->
+          <ul class="nav nav-pills nav-fill mb-3" id="authTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+              <button class="nav-link active fw-semibold" id="face-tab-btn" data-bs-toggle="pill" data-bs-target="#faceTab" type="button" role="tab">
+                <i class="bi bi-camera me-1"></i> Face Scan
+              </button>
+            </li>
+            <li class="nav-item" role="presentation">
+              <button class="nav-link fw-semibold" id="pin-tab-btn" data-bs-toggle="pill" data-bs-target="#pinTab" type="button" role="tab">
+                <i class="bi bi-key me-1"></i> Backup PIN
+              </button>
+            </li>
+            <li class="nav-item" role="presentation">
+              <button class="nav-link fw-semibold" id="pass-tab-btn" data-bs-toggle="pill" data-bs-target="#passTab" type="button" role="tab">
+                <i class="bi bi-shield-lock me-1"></i> Password
+              </button>
+            </li>
+          </ul>
+
+          <div class="tab-content pt-2">
+            <!-- TAB 1: Face Scan Login -->
+            <div class="tab-pane fade show active" id="faceTab" role="tabpanel">
+              <form id="faceLoginForm">
+                {% csrf_token %}
+                <div class="mb-3">
+                  <label class="form-label small fw-semibold text-dark">Company Email or Username <span class="text-muted fw-normal">(Optional for Face Scan)</span></label>
+                  <input type="text" class="form-control" id="faceUsername" placeholder="e.g. engineer, supervisor, admin, or leave blank to Auto-Recognize">
+                  <div class="form-text small text-info"><i class="bi bi-magic me-1"></i>Auto-Recognition: Leave empty and scan face to automatically identify your account!</div>
+                </div>
+
+                <div class="camera-container mb-3">
+                  <video id="faceLoginVideo" class="camera-video" autoplay playsinline muted></video>
+                  <div class="face-guide-oval" id="faceLoginGuide"></div>
+                  <div class="camera-status-overlay" id="faceLoginStatus">Ready to scan</div>
+                </div>
+
+                <div class="d-grid mb-3">
+                  <button type="submit" class="btn btn-safety py-2" id="faceLoginBtn">
+                    <i class="bi bi-person-bounding-box me-1"></i> Authenticate with Face Scan
+                  </button>
+                </div>
+
+                <div class="text-center">
+                  <button type="button" class="btn btn-link btn-sm text-secondary text-decoration-none" id="switchToPinBtn">
+                    <i class="bi bi-exclamation-circle me-1"></i> Camera unavailable? Use Backup PIN
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <!-- TAB 2: Backup PIN Login -->
+            <div class="tab-pane fade" id="pinTab" role="tabpanel">
+              <form id="pinLoginForm">
+                {% csrf_token %}
+                <div class="mb-3">
+                  <label class="form-label small fw-semibold text-dark">Company Email or Username</label>
+                  <input type="text" class="form-control" id="pinUsername" placeholder="e.g. engineer@company.com or engineer" required>
+                </div>
+
+                <div class="mb-3">
+                  <label class="form-label small fw-semibold text-dark">Backup PIN (6 characters: adm|eng|sup + 3 digits)</label>
+                  <input type="password" class="form-control font-monospace" id="pinInput" placeholder="e.g. eng001" maxlength="6" required>
+                  <div class="form-text small">Rehearsal demo PINs: admin -> <code>adm001</code> | engineer -> <code>eng001</code> | supervisor -> <code>sup001</code></div>
+                </div>
+
+                <div class="d-grid mb-3">
+                  <button type="submit" class="btn btn-safety py-2" id="pinLoginBtn">
+                    <i class="bi bi-key-fill me-1"></i> Sign In with PIN
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <!-- TAB 3: Standard Password Login -->
+            <div class="tab-pane fade" id="passTab" role="tabpanel">
+              <form id="passLoginForm">
+                {% csrf_token %}
+                <div class="mb-3">
+                  <label class="form-label small fw-semibold text-dark">Username or Company Email</label>
+                  <input type="text" class="form-control" id="passUsername" placeholder="e.g. engineer, supervisor, admin" required>
+                </div>
+
+                <div class="mb-3">
+                  <label class="form-label small fw-semibold text-dark">Password</label>
+                  <input type="password" class="form-control" id="passInput" placeholder="Password" required>
+                  <div class="form-text small">InspectAI credentials: <code>engineer / Inspect@123</code> &bull; <code>supervisor / Super@123</code> &bull; <code>admin / Admin@123</code></div>
+                </div>
+
+                <div class="d-grid mb-3">
+                  <button type="submit" class="btn btn-safety py-2" id="passLoginBtn">
+                    <i class="bi bi-box-arrow-in-right me-1"></i> Sign In with Password
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <div class="mt-3 p-2 rounded bg-light border text-center small">
+            <span class="text-secondary d-block mb-1 fw-bold" style="font-size: 0.72rem; letter-spacing: 0.05em;">QUICK DEMO PRESETS:</span>
+            <div class="btn-group btn-group-sm w-100">
+              <button type="button" class="btn btn-outline-primary py-1" onclick="quickFill('engineer', 'eng001', 'Inspect@123')">
+                <i class="bi bi-person me-1"></i> Engineer
+              </button>
+              <button type="button" class="btn btn-outline-warning py-1" onclick="quickFill('supervisor', 'sup001', 'Super@123')">
+                <i class="bi bi-shield me-1"></i> Supervisor
+              </button>
+              <button type="button" class="btn btn-outline-danger py-1" onclick="quickFill('admin', 'adm001', 'Admin@123')">
+                <i class="bi bi-sliders me-1"></i> Admin
+              </button>
+            </div>
+          </div>
+
+          <hr class="my-3">
+
+          <div class="text-center small">
+            <span class="text-muted">New personnel account?</span>
+            <a href="/signup/" class="text-decoration-none fw-semibold ms-1" style="color: #0b1f3a;">Enroll Face Biometrics</a>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="/static/js/face_auth.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', async () => {
+  const client = new FaceAuthClient({
+    videoId: 'faceLoginVideo',
+    statusId: 'faceLoginStatus',
+    guideId: 'faceLoginGuide',
+    mode: 'login'
+  });
+
+  const faceLoginForm = document.getElementById('faceLoginForm');
+  const faceLoginBtn = document.getElementById('faceLoginBtn');
+  const pinLoginForm = document.getElementById('pinLoginForm');
+  const pinLoginBtn = document.getElementById('pinLoginBtn');
+  const switchToPinBtn = document.getElementById('switchToPinBtn');
+  const pinTabBtn = document.getElementById('pin-tab-btn');
+
+  switchToPinBtn.addEventListener('click', () => {
+    new bootstrap.Tab(pinTabBtn).show();
+  });
+
+  // Init models and camera
+  await client.loadModels();
+  await client.startCamera();
+
+  // Face Login Submit
+  faceLoginForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const username = document.getElementById('faceUsername').value.trim();
+
+    faceLoginBtn.disabled = true;
+    faceLoginBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Scanning face...';
+
+    const descriptor = await client.scanFace();
+    if (!descriptor) {
+      faceLoginBtn.disabled = false;
+      faceLoginBtn.innerHTML = '<i class="bi bi-person-bounding-box me-1"></i> Authenticate with Face Scan';
+      return;
+    }
+
+    try {
+      const res = await fetch('/api/auth/login/face/', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
+        },
+        body: JSON.stringify({
+          username: username,
+          face_descriptor: descriptor
+        })
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.detail || 'Face match failed.');
+      }
+
+      client.stopCamera();
+      window.location.href = data.redirect_url || '/';
+    } catch (err) {
+      alert(`Authentication Failed: ${err.message}`);
+      client.handleScanFailure(err.message);
+      faceLoginBtn.disabled = false;
+      faceLoginBtn.innerHTML = '<i class="bi bi-person-bounding-box me-1"></i> Authenticate with Face Scan';
+    }
+  });
+
+  // PIN Login Submit
+  pinLoginForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const username = document.getElementById('pinUsername').value.trim();
+    const pin = document.getElementById('pinInput').value.trim();
+
+    if (!username || !pin) {
+      alert('Company email/username and PIN are required.');
+      return;
+    }
+
+    pinLoginBtn.disabled = true;
+    pinLoginBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Verifying PIN...';
+
+    try {
+      const res = await fetch('/api/auth/login/pin/', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
+        },
+        body: JSON.stringify({ username, pin })
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.detail || 'Invalid credentials.');
+      }
+
+      client.stopCamera();
+      window.location.href = data.redirect_url || '/';
+    } catch (err) {
+      alert(`PIN Login Error: ${err.message}`);
+      pinLoginBtn.disabled = false;
+      pinLoginBtn.innerHTML = '<i class="bi bi-key-fill me-1"></i> Sign In with PIN';
+    }
+  });
+
+  // Password Login Submit
+  const passLoginForm = document.getElementById('passLoginForm');
+  const passLoginBtn = document.getElementById('passLoginBtn');
+  if (passLoginForm) {
+    passLoginForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const username = document.getElementById('passUsername').value.trim();
+      const password = document.getElementById('passInput').value;
+
+      passLoginBtn.disabled = true;
+      passLoginBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Verifying...';
+
+      try {
+        const res = await fetch('/api/auth/login/password/', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
+          },
+          body: JSON.stringify({ username, password })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Invalid username or password.');
+        client.stopCamera();
+        window.location.href = data.redirect_url || '/';
+      } catch (err) {
+        alert(`Login Error: ${err.message}`);
+        passLoginBtn.disabled = false;
+        passLoginBtn.innerHTML = '<i class="bi bi-box-arrow-in-right me-1"></i> Sign In with Password';
+      }
+    });
+  }
+});
+
+function quickFill(u, pin, pass) {
+  const fUser = document.getElementById('faceUsername');
+  const pUser = document.getElementById('pinUsername');
+  const pInput = document.getElementById('pinInput');
+  const passUser = document.getElementById('passUsername');
+  const passInput = document.getElementById('passInput');
+  if (fUser) fUser.value = u;
+  if (pUser) pUser.value = u;
+  if (pInput) pInput.value = pin;
+  if (passUser) passUser.value = u;
+  if (passInput) passInput.value = pass;
+}
+</script>
+{% endblock %}

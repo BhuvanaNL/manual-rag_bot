@@ -1,0 +1,436 @@
+{% extends 'base.html' %}
+
+{% block title %}Live Optical Inspection Station – InspectAI{% endblock %}
+
+{% block extra_head %}
+<style>
+  .reticle-container {
+    position: relative;
+    width: 100%;
+    max-width: 460px;
+    height: 460px;
+    background: #000;
+    border-radius: 8px;
+    overflow: hidden;
+    margin: 0 auto;
+    border: 2px solid #334155;
+    box-shadow: 0 0 25px rgba(6, 182, 212, 0.15);
+  }
+  #cameraVideo, #conveyorCanvas {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .reticle-box {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 256px;
+    height: 256px;
+    border: 2px dashed #06b6d4;
+    box-shadow: 0 0 15px rgba(6, 182, 212, 0.4);
+    pointer-events: none;
+    transition: all 0.25s ease;
+  }
+  .reticle-box.status-normal {
+    border-color: #10b981;
+    box-shadow: 0 0 20px rgba(16, 185, 129, 0.7);
+  }
+  .reticle-box.status-defective {
+    border-color: #ef4444;
+    box-shadow: 0 0 25px rgba(239, 68, 68, 0.8);
+  }
+  .reticle-box.status-missing {
+    border-color: #f59e0b;
+    box-shadow: 0 0 15px rgba(245, 158, 11, 0.5);
+  }
+  .reticle-corner {
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    border-color: #38bdf8;
+    border-style: solid;
+  }
+  .tl { top: -2px; left: -2px; border-width: 3px 0 0 3px; }
+  .tr { top: -2px; right: -2px; border-width: 3px 3px 0 0; }
+  .bl { bottom: -2px; left: -2px; border-width: 0 0 3px 3px; }
+  .br { bottom: -2px; right: -2px; border-width: 0 3px 3px 0; }
+  .conveyor-belt {
+    position: absolute;
+    bottom: 0;
+    width: 100%;
+    height: 18px;
+    background: repeating-linear-gradient(45deg, #1e293b, #1e293b 10px, #0f172a 10px, #0f172a 20px);
+    opacity: 0.6;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-4 py-4">
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+      <h3 class="fw-bold mb-1 text-light">
+        <i class="bi bi-camera-video text-info me-2"></i>Live Optical Inspection Station
+      </h3>
+      <p class="text-secondary small mb-0">
+        Component: <span class="badge bg-dark font-monospace text-info">{{ product.product_id }}</span> &bull;
+        Target Specimen: 128&times;128 grayscale surface matrix with spatial presence gating [16:112, 16:112]
+      </p>
+    </div>
+    <div class="d-flex gap-2">
+      <a href="/inspections/specimen/" class="btn btn-outline-info btn-sm">
+        <i class="bi bi-file-earmark-arrow-up me-1"></i> Single Specimen Upload
+      </a>
+      <a href="/inspections/history/" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-clock-history me-1"></i> History
+      </a>
+    </div>
+  </div>
+
+  <div class="row g-4">
+    <!-- Camera / Conveyor Viewport -->
+    <div class="col-lg-6">
+      <div class="card bg-dark border-secondary shadow">
+        <div class="card-header border-secondary d-flex justify-content-between align-items-center py-2">
+          <span class="small fw-bold text-uppercase text-light">
+            <i class="bi bi-broadcast text-danger me-1"></i> Optical Reticle Viewport
+          </span>
+          <div class="btn-group btn-group-sm">
+            <button class="btn btn-outline-info active" id="btnModeWebcam" onclick="switchInputMode('webcam')">
+              <i class="bi bi-webcam me-1"></i> Camera
+            </button>
+            <button class="btn btn-outline-info" id="btnModeSim" onclick="switchInputMode('sim')">
+              <i class="bi bi-arrow-repeat me-1"></i> Simulated Conveyor
+            </button>
+          </div>
+        </div>
+        <div class="card-body p-3 text-center">
+          
+          <div class="reticle-container mb-3" id="viewportContainer">
+            <!-- Video for Webcam -->
+            <video id="cameraVideo" autoplay playsinline muted></video>
+            <!-- Canvas for Simulated Moving Conveyor Feed -->
+            <canvas id="conveyorCanvas" width="460" height="460" class="d-none"></canvas>
+
+            <!-- 128x128 / 256x256 Centered Inspection Reticle -->
+            <div class="reticle-box" id="reticleBox">
+              <div class="reticle-corner tl"></div>
+              <div class="reticle-corner tr"></div>
+              <div class="reticle-corner bl"></div>
+              <div class="reticle-corner br"></div>
+              <div class="small text-info text-center mt-2 fw-bold font-monospace" style="font-size: 0.7rem;" id="reticleStatusText">
+                ALIGN [16:112, 16:112]
+              </div>
+            </div>
+            <div class="conveyor-belt"></div>
+          </div>
+
+          <!-- Controls -->
+          <div class="d-flex flex-wrap gap-2 justify-content-center align-items-center">
+            <button class="btn btn-primary px-4 fw-bold" id="btnSnapInspect" onclick="snapAndInspect()">
+              <i class="bi bi-camera me-1"></i> Snap & Inspect Reticle
+            </button>
+            <div class="form-check form-switch ms-3 text-start">
+              <input class="form-check-input" type="checkbox" id="chkAutoScreen" onchange="toggleAutoScreen()">
+              <label class="form-check-label text-light small fw-bold" for="chkAutoScreen">
+                Continuous Auto-Screening
+              </label>
+            </div>
+          </div>
+
+          <!-- Hidden processing canvas -->
+          <canvas id="captureCanvas" width="128" height="128" class="d-none"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- Live Telemetry & Result -->
+    <div class="col-lg-6">
+      <div class="card bg-dark border-secondary shadow h-100">
+        <div class="card-header border-secondary d-flex justify-content-between align-items-center py-2">
+          <span class="small fw-bold text-uppercase text-light">
+            <i class="bi bi-cpu text-info me-1"></i> AI Classification & Presence Telemetry
+          </span>
+          <span class="badge bg-secondary font-monospace" id="stationStatusBadge">STANDBY</span>
+        </div>
+        <div class="card-body p-4">
+
+          <!-- Presence Alert Banner -->
+          <div class="alert alert-warning d-none py-2 px-3 small mb-3" id="presenceAlert">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i>
+            <span id="presenceAlertText">Component Not Found! Please Place the Component</span>
+          </div>
+
+          <!-- Result Header -->
+          <div class="p-3 rounded border border-secondary mb-3 text-center" id="resultHeaderBox" style="background-color: #0b1329;">
+            <div class="text-secondary small text-uppercase mb-1" style="letter-spacing: 0.05em;">Classification Result</div>
+            <h2 class="fw-bold mb-1" id="classificationVerdict">--</h2>
+            <div class="font-monospace text-secondary small" id="inspectionIdLabel">Ready for specimen frame</div>
+          </div>
+
+          <!-- Metrics Row -->
+          <div class="row g-2 mb-3">
+            <div class="col-4">
+              <div class="p-2 rounded bg-black border border-secondary text-center">
+                <div class="text-muted small" style="font-size: 0.7rem;">DEFECT PROB</div>
+                <div class="fs-5 fw-bold text-warning font-monospace" id="valDefectProb">--</div>
+              </div>
+            </div>
+            <div class="col-4">
+              <div class="p-2 rounded bg-black border border-secondary text-center">
+                <div class="text-muted small" style="font-size: 0.7rem;">CONFIDENCE</div>
+                <div class="fs-5 fw-bold text-info font-monospace" id="valConfidence">--</div>
+              </div>
+            </div>
+            <div class="col-4">
+              <div class="p-2 rounded bg-black border border-secondary text-center">
+                <div class="text-muted small" style="font-size: 0.7rem;">DEFECT BOXES</div>
+                <div class="fs-5 fw-bold text-danger font-monospace" id="valDefectCount">--</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Annotated Overlay Preview -->
+          <div class="card bg-black border-secondary p-2 text-center mb-3">
+            <div class="small text-muted mb-2">Defect Localization Overlay</div>
+            <div style="min-height: 140px;" class="d-flex align-items-center justify-content-center">
+              <img id="annotatedOverlayImg" src="" alt="Overlay" class="img-fluid rounded border border-secondary d-none" style="max-height: 150px; image-rendering: pixelated;">
+              <span class="text-secondary small" id="overlayPlaceholder">No active inspection frame</span>
+            </div>
+          </div>
+
+          <!-- 17 Extracted Features Accordion -->
+          <div class="accordion accordion-flush" id="featuresAccordion">
+            <div class="accordion-item bg-dark border-secondary">
+              <h2 class="accordion-header" id="headingFeatures">
+                <button class="accordion-button collapsed bg-dark text-light small py-2 px-3" type="button" data-bs-toggle="collapse" data-bs-target="#collapseFeatures">
+                  <i class="bi bi-list-columns-reverse me-2 text-info"></i> View Extracted 17 Features (BIT-PLATE-CV-1.0)
+                </button>
+              </h2>
+              <div id="collapseFeatures" class="accordion-collapse collapse" data-bs-parent="#featuresAccordion">
+                <div class="accordion-body p-2 bg-black">
+                  <div class="table-responsive" style="max-height: 160px;">
+                    <table class="table table-sm table-dark table-striped small mb-0 font-monospace" style="font-size: 0.72rem;">
+                      <tbody id="featuresTableBody">
+                        <tr><td class="text-muted">No features extracted yet.</td></tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  let currentMode = 'webcam';
+  let videoStream = null;
+  let autoScreenInterval = null;
+  let conveyorAnimationId = null;
+  let conveyorOffset = 0;
+
+  const video = document.getElementById('cameraVideo');
+  const conveyorCanvas = document.getElementById('conveyorCanvas');
+  const conveyorCtx = conveyorCanvas.getContext('2d');
+  const captureCanvas = document.getElementById('captureCanvas');
+  const captureCtx = captureCanvas.getContext('2d');
+  const reticleBox = document.getElementById('reticleBox');
+  const reticleStatus = document.getElementById('reticleStatusText');
+
+  // Simulated plate image buffers
+  const simPlateImg = new Image();
+  simPlateImg.src = '/static/models/sim_plate.png'; // Fallback procedural generator if missing
+
+  function startWebcam() {
+    navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 640 } })
+      .then(stream => {
+        videoStream = stream;
+        video.srcObject = stream;
+        video.classList.remove('d-none');
+        conveyorCanvas.classList.add('d-none');
+      })
+      .catch(err => {
+        console.warn("Webcam unavailable, auto-switching to simulated conveyor mode:", err);
+        switchInputMode('sim');
+      });
+  }
+
+  function stopWebcam() {
+    if (videoStream) {
+      videoStream.getTracks().forEach(t => t.stop());
+      videoStream = null;
+    }
+  }
+
+  function renderSimulatedConveyor() {
+    conveyorOffset = (conveyorOffset + 2) % 460;
+    conveyorCtx.fillStyle = '#05070e';
+    conveyorCtx.fillRect(0, 0, 460, 460);
+
+    // Draw conveyor background stripes
+    conveyorCtx.strokeStyle = '#1e293b';
+    conveyorCtx.lineWidth = 3;
+    for (let x = -460 + conveyorOffset; x < 920; x += 40) {
+      conveyorCtx.beginPath();
+      conveyorCtx.moveTo(x, 0);
+      conveyorCtx.lineTo(x + 100, 460);
+      conveyorCtx.stroke();
+    }
+
+    // Draw moving industrial plate centered around reticle (230, 230)
+    const plateSize = 210;
+    const px = 230 - (plateSize / 2);
+    const py = 230 - (plateSize / 2);
+
+    // Plate metallic surface
+    const grad = conveyorCtx.createLinearGradient(px, py, px + plateSize, py + plateSize);
+    grad.addColorStop(0, '#555e6d');
+    grad.addColorStop(0.5, '#7b8794');
+    grad.addColorStop(1, '#47505d');
+    conveyorCtx.fillStyle = grad;
+    conveyorCtx.fillRect(px, py, plateSize, plateSize);
+    conveyorCtx.strokeStyle = '#323f4b';
+    conveyorCtx.lineWidth = 4;
+    conveyorCtx.strokeRect(px, py, plateSize, plateSize);
+
+    // Simulated micro-fracture / scratch defect
+    conveyorCtx.strokeStyle = '#222';
+    conveyorCtx.lineWidth = 2;
+    conveyorCtx.beginPath();
+    conveyorCtx.moveTo(px + 45, py + 60);
+    conveyorCtx.lineTo(px + 75, py + 95);
+    conveyorCtx.lineTo(px + 85, py + 88);
+    conveyorCtx.stroke();
+
+    conveyorAnimationId = requestAnimationFrame(renderSimulatedConveyor);
+  }
+
+  function switchInputMode(mode) {
+    currentMode = mode;
+    document.getElementById('btnModeWebcam').classList.toggle('active', mode === 'webcam');
+    document.getElementById('btnModeSim').classList.toggle('active', mode === 'sim');
+
+    if (mode === 'webcam') {
+      if (conveyorAnimationId) cancelAnimationFrame(conveyorAnimationId);
+      startWebcam();
+    } else {
+      stopWebcam();
+      video.classList.add('d-none');
+      conveyorCanvas.classList.remove('d-none');
+      renderSimulatedConveyor();
+    }
+  }
+
+  function snapAndInspect() {
+    // Render current reticle center into 128x128 canvas
+    if (currentMode === 'webcam') {
+      const vw = video.videoWidth || 640;
+      const vh = video.videoHeight || 640;
+      const cropSize = Math.min(vw, vh) * 0.55;
+      const sx = (vw - cropSize) / 2;
+      const sy = (vh - cropSize) / 2;
+      captureCtx.drawImage(video, sx, sy, cropSize, cropSize, 0, 0, 128, 128);
+    } else {
+      // Crop center 256x256 from conveyor canvas
+      captureCtx.drawImage(conveyorCanvas, 102, 102, 256, 256, 0, 0, 128, 128);
+    }
+
+    const frameData = captureCanvas.toDataURL('image/png');
+    document.getElementById('stationStatusBadge').innerText = 'ANALYZING...';
+    document.getElementById('stationStatusBadge').className = 'badge bg-warning font-monospace text-dark';
+
+    fetch('/api/v1/inspections/live-frame', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': '{{ csrf_token }}'
+      },
+      body: JSON.stringify({ frame: frameData, productId: 'P-PLATE01' })
+    })
+    .then(res => res.json())
+    .then(data => {
+      handleLiveResult(data);
+    })
+    .catch(err => {
+      console.error(err);
+      document.getElementById('stationStatusBadge').innerText = 'ERROR';
+      document.getElementById('stationStatusBadge').className = 'badge bg-danger font-monospace';
+    });
+  }
+
+  function handleLiveResult(data) {
+    const alertBox = document.getElementById('presenceAlert');
+    const alertText = document.getElementById('presenceAlertText');
+
+    if (data.componentPresent === false) {
+      alertBox.classList.remove('d-none');
+      alertText.innerText = data.message || "Component Not Found! Please Place the Component in the optical reticle.";
+      reticleBox.className = 'reticle-box status-missing';
+      reticleStatus.innerText = 'NO COMPONENT DETECTED';
+      document.getElementById('stationStatusBadge').innerText = 'NO COMPONENT';
+      document.getElementById('stationStatusBadge').className = 'badge bg-warning text-dark font-monospace';
+      return;
+    }
+
+    alertBox.classList.add('d-none');
+    const pred = data.prediction;
+    const isDefective = (pred.predicted_class === 'Defective');
+
+    document.getElementById('stationStatusBadge').innerText = pred.predicted_class.toUpperCase();
+    document.getElementById('stationStatusBadge').className = isDefective ? 'badge bg-danger font-monospace' : 'badge bg-success font-monospace';
+
+    reticleBox.className = isDefective ? 'reticle-box status-defective' : 'reticle-box status-normal';
+    reticleStatus.innerText = isDefective ? 'ANOMALY DETECTED' : 'SPECIMEN NORMAL';
+
+    const verdictEl = document.getElementById('classificationVerdict');
+    verdictEl.innerText = pred.predicted_class;
+    verdictEl.className = isDefective ? 'fw-bold mb-1 text-danger' : 'fw-bold mb-1 text-success';
+
+    document.getElementById('inspectionIdLabel').innerText = data.inspection ? data.inspection.inspection_id : 'LIVE-CAPTURED';
+    document.getElementById('valDefectProb').innerText = (pred.defect_probability * 100).toFixed(1) + '%';
+    document.getElementById('valConfidence').innerText = (pred.confidence * 100).toFixed(1) + '%';
+    document.getElementById('valDefectCount').innerText = data.localization ? data.localization.total_defects : '0';
+
+    if (data.localization && data.localization.annotated_image_data_uri) {
+      const overlayImg = document.getElementById('annotatedOverlayImg');
+      overlayImg.src = data.localization.annotated_image_data_uri;
+      overlayImg.classList.remove('d-none');
+      document.getElementById('overlayPlaceholder').classList.add('d-none');
+    }
+
+    // Populate features table
+    if (pred.features) {
+      const tbody = document.getElementById('featuresTableBody');
+      tbody.innerHTML = '';
+      for (const [key, val] of Object.entries(pred.features)) {
+        tbody.innerHTML += `<tr><td class="text-secondary">${key}</td><td class="text-end text-info">${val}</td></tr>`;
+      }
+    }
+  }
+
+  function toggleAutoScreen() {
+    const chk = document.getElementById('chkAutoScreen');
+    if (chk.checked) {
+      snapAndInspect();
+      autoScreenInterval = setInterval(snapAndInspect, 1800);
+    } else {
+      clearInterval(autoScreenInterval);
+      autoScreenInterval = null;
+    }
+  }
+
+  window.addEventListener('DOMContentLoaded', () => {
+    startWebcam();
+  });
+</script>
+{% endblock %}
+

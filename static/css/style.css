@@ -1,0 +1,382 @@
+/* ==========================================================================
+   MANUVAULT – Factory Navy Blue & White Theme Stylesheet
+   Designed for clarity, high contrast, and simplicity on the factory floor.
+   Palette:
+   - Primary Industrial Navy: #0b1f3a
+   - Factory Slate Navy:     #1b3a5b
+   - Cobalt Accent:          #1e3a8a, #2563eb
+   - Crisp White:            #ffffff
+   - Factory Floor Tint:     #f4f6fa
+   - Border Steel:           #cbd5e1, #e2e8f0
+   - Success Emerald:        #15803d
+   - Warning Amber:          #b45309
+   - Danger Red:             #b91c1c
+   ========================================================================== */
+
+:root {
+  --mv-navy-primary: #0b1f3a;
+  --mv-navy-hover: #1e3a8a;
+  --mv-navy-light: #eff6ff;
+  --mv-navy-tint: #f4f6fa;
+  --mv-steel-border: #cbd5e1;
+  --mv-steel-text: #475569;
+  --mv-white: #ffffff;
+  --mv-cobalt: #2563eb;
+}
+
+body {
+  background-color: var(--mv-navy-tint);
+  color: #1e293b;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Navbar: Deep Navy Blue with White Branding */
+.navbar-manuvault {
+  background-color: var(--mv-navy-primary);
+  border-bottom: 2px solid #1e3a8a;
+  box-shadow: 0 2px 8px rgba(11, 31, 58, 0.15);
+}
+
+.navbar-brand {
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #ffffff !important;
+  font-size: 1.25rem;
+}
+
+.brand-vault {
+  color: #60a5fa; /* Crisp light blue accent on navy */
+}
+
+/* Scoped specifically to navbar navigation links */
+.navbar-manuvault .nav-link {
+  color: #cbd5e1 !important;
+  font-weight: 500;
+  transition: all 0.15s ease-in-out;
+}
+
+.navbar-manuvault .nav-link:hover,
+.navbar-manuvault .nav-link.active {
+  color: #ffffff !important;
+}
+
+/* Nav Tabs: Clean high-contrast styling for light content pages */
+.nav-tabs {
+  border-bottom: 2px solid var(--mv-steel-border);
+}
+
+.nav-tabs .nav-link {
+  color: var(--mv-steel-text) !important;
+  font-weight: 600;
+  border: 1px solid transparent;
+  border-top-left-radius: 6px;
+  border-top-right-radius: 6px;
+  padding: 10px 18px;
+  background-color: transparent;
+  transition: all 0.15s ease-in-out;
+}
+
+.nav-tabs .nav-link:hover {
+  color: var(--mv-navy-primary) !important;
+  background-color: #f1f5f9;
+  border-color: #e2e8f0 #e2e8f0 transparent;
+}
+
+.nav-tabs .nav-link.active {
+  color: var(--mv-navy-primary) !important;
+  background-color: #ffffff !important;
+  border-color: var(--mv-steel-border) var(--mv-steel-border) #ffffff !important;
+  border-top: 3px solid var(--mv-navy-primary) !important;
+  font-weight: 700;
+}
+
+/* Nav Pills Styling */
+.nav-pills .nav-link {
+  color: var(--mv-steel-text) !important;
+  font-weight: 600;
+  border-radius: 6px;
+  background-color: #f1f5f9;
+  transition: all 0.15s ease-in-out;
+}
+
+.nav-pills .nav-link:hover {
+  color: var(--mv-navy-primary) !important;
+  background-color: #e2e8f0;
+}
+
+.nav-pills .nav-link.active {
+  color: #ffffff !important;
+  background-color: var(--mv-navy-primary) !important;
+  font-weight: 700;
+}
+
+/* Factory Action Buttons: Solid Navy & White */
+.btn-safety {
+  background-color: var(--mv-navy-primary);
+  color: #ffffff;
+  font-weight: 600;
+  border: 1px solid var(--mv-navy-primary);
+  transition: all 0.15s ease-in-out;
+}
+
+.btn-safety:hover, .btn-safety:focus {
+  background-color: var(--mv-navy-hover);
+  color: #ffffff;
+  border-color: var(--mv-navy-hover);
+  box-shadow: 0 2px 6px rgba(11, 31, 58, 0.25);
+}
+
+.btn-safety:active {
+  background-color: #08162b !important;
+  color: #ffffff !important;
+  border-color: #08162b !important;
+}
+
+.btn-outline-safety {
+  border: 1.5px solid var(--mv-navy-primary);
+  color: var(--mv-navy-primary);
+  font-weight: 600;
+  background-color: #ffffff;
+}
+
+.btn-outline-safety:hover, .btn-outline-safety:focus, .btn-outline-safety:active {
+  background-color: var(--mv-navy-primary) !important;
+  color: #ffffff !important;
+  border-color: var(--mv-navy-primary) !important;
+}
+
+.btn-outline-danger:hover, .btn-outline-danger:focus, .btn-outline-danger:active {
+  background-color: #dc2626 !important;
+  color: #ffffff !important;
+  border-color: #dc2626 !important;
+}
+
+.btn-outline-primary:hover, .btn-outline-primary:focus, .btn-outline-primary:active {
+  background-color: #1e3a8a !important;
+  color: #ffffff !important;
+  border-color: #1e3a8a !important;
+}
+
+/* Machine Safety Lock Banner */
+.machine-lock-banner {
+  background-color: var(--mv-navy-light);
+  border-left: 5px solid var(--mv-navy-primary);
+  color: var(--mv-navy-primary);
+  font-weight: 600;
+}
+
+/* Machine Selection Cards */
+.machine-select-card {
+  background-color: #ffffff;
+  border: 1px solid var(--mv-steel-border);
+  border-radius: 6px;
+  transition: all 0.2s;
+}
+
+.machine-select-card:hover {
+  border-color: var(--mv-navy-primary);
+  box-shadow: 0 4px 10px rgba(11, 31, 58, 0.08);
+}
+
+.machine-select-card.active-machine {
+  border: 2px solid var(--mv-navy-primary) !important;
+  background-color: #f8fafc !important;
+}
+
+/* Evidence Level Meter */
+.evidence-meter {
+  display: flex;
+  gap: 4px;
+  width: 100px;
+  height: 12px;
+  align-items: center;
+}
+
+.meter-segment {
+  flex: 1;
+  height: 8px;
+  border-radius: 2px;
+  background-color: #e2e8f0;
+}
+
+.meter-segment.active-strong {
+  background-color: #15803d;
+}
+
+.meter-segment.active-partial {
+  background-color: #b45309;
+}
+
+.meter-segment.active-none {
+  background-color: #dc2626;
+}
+
+/* Maintenance Action Card */
+.action-card-container {
+  background-color: #ffffff;
+  border: 1px solid var(--mv-steel-border);
+  border-top: 4px solid var(--mv-navy-primary);
+  border-radius: 6px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+}
+
+.action-card-header {
+  background-color: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+  padding: 12px 18px;
+}
+
+.action-step-item {
+  padding: 8px 12px;
+  border-left: 3px solid var(--mv-navy-primary);
+  background-color: #f8fafc;
+  margin-bottom: 8px;
+  border-radius: 0 4px 4px 0;
+  font-size: 0.95rem;
+}
+
+.action-warning-box {
+  background-color: #fff1f2;
+  border-left: 4px solid #e11d48;
+  color: #9f1239;
+  padding: 10px 14px;
+  border-radius: 0 4px 4px 0;
+  margin-bottom: 12px;
+}
+
+.action-limit-box {
+  background-color: #fffbeb;
+  border-left: 4px solid #d97706;
+  color: #92400e;
+  padding: 10px 14px;
+  border-radius: 0 4px 4px 0;
+  margin-bottom: 12px;
+}
+
+.action-freq-badge {
+  background-color: #eff6ff;
+  color: var(--mv-navy-primary);
+  border: 1px solid #bfdbfe;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 0.85rem;
+}
+
+/* Citation Chips */
+.citation-chip {
+  display: inline-block;
+  background-color: #f1f5f9;
+  color: var(--mv-navy-primary);
+  font-weight: 700;
+  font-size: 0.75rem;
+  padding: 2px 7px;
+  border-radius: 4px;
+  text-decoration: none;
+  cursor: pointer;
+  transition: all 0.15s;
+  border: 1px solid #cbd5e1;
+}
+
+.citation-chip:hover, .citation-chip.highlighted {
+  background-color: var(--mv-navy-primary);
+  color: #ffffff;
+  border-color: var(--mv-navy-primary);
+}
+
+/* Source Card */
+.source-card {
+  border: 1px solid var(--mv-steel-border);
+  border-radius: 6px;
+  transition: all 0.2s;
+  background-color: #ffffff;
+}
+
+.source-card.highlight {
+  border-color: var(--mv-navy-primary);
+  box-shadow: 0 0 0 3px rgba(11, 31, 58, 0.2);
+}
+
+.source-card-header {
+  background-color: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+  padding: 8px 14px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+/* Face Scan Guide Overlay */
+.camera-container {
+  position: relative;
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+  border-radius: 8px;
+  overflow: hidden;
+  background-color: #0b1f3a;
+  border: 2px solid var(--mv-navy-primary);
+}
+
+.camera-video {
+  width: 100%;
+  height: 320px;
+  object-fit: cover;
+}
+
+.face-guide-oval {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 180px;
+  height: 230px;
+  border: 2px dashed #93c5fd;
+  border-radius: 50%;
+  pointer-events: none;
+  transition: border-color 0.2s;
+}
+
+.face-guide-oval.tracking {
+  border-color: #22c55e;
+  border-style: solid;
+}
+
+.camera-status-overlay {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  background-color: rgba(11, 31, 58, 0.9);
+  color: #ffffff;
+  padding: 6px 14px;
+  border-radius: 20px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* History Sidebar */
+.history-item {
+  cursor: pointer;
+  padding: 10px 14px;
+  border-bottom: 1px solid #e2e8f0;
+  transition: background-color 0.15s;
+}
+
+.history-item:hover, .history-item.active {
+  background-color: #eff6ff;
+}
+
+/* Footer: Factory Clean Navy */
+footer {
+  margin-top: auto;
+  background-color: var(--mv-navy-primary);
+  color: #94a3b8;
+  border-top: 1px solid #1e3a8a;
+  padding: 16px 0;
+  font-size: 0.85rem;
+}

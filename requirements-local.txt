@@ -1,0 +1,5 @@
+# Optional packages for local offline embedding via sentence-transformers (384-d all-MiniLM-L6-v2)
+-r requirements.txt
+sentence-transformers>=2.2.0
+torch>=2.0.0
+

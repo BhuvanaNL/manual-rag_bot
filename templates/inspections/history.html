@@ -1,0 +1,390 @@
+{% extends 'base.html' %}
+
+{% block title %}Inspection History & Traceability – InspectAI{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-4 py-4">
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+      <h3 class="fw-bold mb-1 text-light">
+        <i class="bi bi-clock-history text-info me-2"></i>Inspection History & Traceability
+      </h3>
+      <p class="text-secondary small mb-0">
+        Traceable ledger of all visual inspections with cryptographic SHA-256 hashes and supervisor audit records
+      </p>
+    </div>
+    <div class="d-flex gap-2 align-items-center">
+      <button class="btn btn-sm btn-outline-warning" id="btnToggleSop" onclick="toggleDemoSop()" title="Simulate missing SOP file for hackathon validation demo">
+        <i class="bi bi-toggles me-1"></i> Demo: <span id="sopStatusText">Q-PLATE-02 Available</span>
+      </button>
+      <a href="/inspections/history/export/" class="btn btn-outline-success btn-sm">
+        <i class="bi bi-file-earmark-spreadsheet me-1"></i> Export CSV Summary
+      </a>
+      <a href="/inspections/station/" class="btn btn-primary btn-sm">
+        <i class="bi bi-camera-video me-1"></i> New Inspection
+      </a>
+    </div>
+  </div>
+
+  <!-- Search & Filter Bar -->
+  <div class="card bg-dark border-secondary shadow-sm mb-4">
+    <div class="card-body p-3">
+      <div class="row g-2 align-items-center">
+        <div class="col-md-4">
+          <div class="input-group input-group-sm">
+            <span class="input-group-text bg-black border-secondary text-secondary"><i class="bi bi-search"></i></span>
+            <input type="text" class="form-control bg-black border-secondary text-light" id="searchInput" placeholder="Search by Inspection ID or Filename..." onkeyup="filterHistory()">
+          </div>
+        </div>
+        <div class="col-md-3">
+          <select class="form-select form-select-sm bg-black border-secondary text-light" id="classFilter" onchange="filterHistory()">
+            <option value="">All AI Predictions</option>
+            <option value="Normal">Normal Plates</option>
+            <option value="Defective">Defective Plates</option>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <select class="form-select form-select-sm bg-black border-secondary text-light" id="reviewFilter" onchange="filterHistory()">
+            <option value="">All Review Statuses</option>
+            <option value="CONFIRMED">Supervisor Confirmed</option>
+            <option value="CORRECTED">Supervisor Corrected (Override)</option>
+            <option value="UNREVIEWED">Unreviewed</option>
+          </select>
+        </div>
+        <div class="col-md-2 text-end">
+          <button class="btn btn-outline-secondary btn-sm w-100" onclick="resetFilters()">
+            <i class="bi bi-arrow-counterclockwise me-1"></i> Reset
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- History Table Card -->
+  <div class="card bg-dark border-secondary shadow">
+    <div class="card-header border-secondary d-flex justify-content-between align-items-center py-2">
+      <span class="small fw-bold text-uppercase text-light">
+        <i class="bi bi-table text-info me-1"></i> Verified Inspections Ledger
+      </span>
+      <span class="badge bg-secondary font-monospace" id="recordCountBadge">0 Records</span>
+    </div>
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table table-dark table-hover align-middle mb-0 font-monospace small" id="historyTable">
+          <thead class="table-secondary text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em; cursor: pointer;">
+            <tr>
+              <th onclick="sortHistoryTable(0)">Inspection ID <i class="bi bi-arrow-down-up text-muted ms-1"></i></th>
+              <th onclick="sortHistoryTable(1)">Timestamp <i class="bi bi-arrow-down-up text-muted ms-1"></i></th>
+              <th onclick="sortHistoryTable(2)">Inspector <i class="bi bi-arrow-down-up text-muted ms-1"></i></th>
+              <th onclick="sortHistoryTable(3)">Specimen <i class="bi bi-arrow-down-up text-muted ms-1"></i></th>
+              <th onclick="sortHistoryTable(4)">AI Verdict <i class="bi bi-arrow-down-up text-muted ms-1"></i></th>
+              <th onclick="sortHistoryTable(5)">Confidence <i class="bi bi-arrow-down-up text-muted ms-1"></i></th>
+              <th onclick="sortHistoryTable(6)">Defect Prob <i class="bi bi-arrow-down-up text-muted ms-1"></i></th>
+              <th onclick="sortHistoryTable(7)">Supervisor Review <i class="bi bi-arrow-down-up text-muted ms-1"></i></th>
+              <th onclick="sortHistoryTable(8)">Admin Status <i class="bi bi-arrow-down-up text-muted ms-1"></i></th>
+              <th class="text-end" style="cursor: default;">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="historyTableBody">
+            <tr><td colspan="10" class="text-center py-4 text-muted">Loading inspection history...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Details Modal -->
+<div class="modal fade" id="inspectionModal" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content bg-dark border-secondary text-light">
+      <div class="modal-header border-secondary py-2">
+        <h6 class="modal-title font-monospace" id="modalInspId">Inspection Details</h6>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body p-4" id="modalBody">
+        <!-- Injected via JS -->
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  let allInspections = [];
+
+  function loadHistory() {
+    fetch('/api/v1/inspections/list', {
+      headers: { 'X-CSRFToken': '{{ csrf_token }}' }
+    })
+    .then(res => res.json())
+    .then(data => {
+      allInspections = data;
+      renderTable(data);
+    })
+    .catch(err => {
+      document.getElementById('historyTableBody').innerHTML = '<tr><td colspan="10" class="text-center text-danger py-4">Failed to load history</td></tr>';
+    });
+  }
+
+  function renderTable(items) {
+    const tbody = document.getElementById('historyTableBody');
+    document.getElementById('recordCountBadge').innerText = items.length + ' Records';
+    if (!items.length) {
+      tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">No inspection records match filter criteria</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = '';
+    items.forEach(it => {
+      const isDef = (it.predicted_class === 'Defective');
+      const predBadge = isDef ? '<span class="badge bg-danger">Defective</span>' : '<span class="badge bg-success">Normal</span>';
+      
+      let revBadge = '<span class="badge bg-secondary">Unreviewed</span>';
+      let adminBadge = '<span class="text-muted">-</span>';
+
+      if (it.review) {
+        if (it.review.decision === 'CONFIRMED') {
+          revBadge = '<span class="badge bg-success"><i class="bi bi-check me-1"></i>Confirmed</span>';
+          adminBadge = '<span class="badge bg-info">Automatic</span>';
+        } else {
+          revBadge = `<span class="badge bg-warning text-dark"><i class="bi bi-pencil me-1"></i>Corrected &rarr; ${it.review.reviewed_class}</span>`;
+          if (it.review.admin_approval === 'APPROVED') {
+            adminBadge = '<span class="badge bg-success">Admin Approved</span>';
+          } else if (it.review.admin_approval === 'REJECTED') {
+            adminBadge = '<span class="badge bg-danger">Admin Rejected</span>';
+          } else {
+            adminBadge = '<span class="badge bg-warning text-dark">Pending Admin</span>';
+          }
+        }
+      }
+
+      const dateStr = new Date(it.created_at).toLocaleString();
+      const thumb = it.annotated_image ? `<img src="${it.annotated_image}" class="rounded border border-secondary me-2" style="width: 32px; height: 32px; object-fit: cover;">` : '';
+
+      tbody.innerHTML += `
+        <tr>
+          <td class="fw-bold text-info">${it.inspection_id}</td>
+          <td class="text-secondary">${dateStr}</td>
+          <td><span class="badge bg-dark">${it.inspector_username || 'engineer'}</span></td>
+          <td><div class="d-flex align-items-center">${thumb}<span>${it.original_filename}</span></div></td>
+          <td>${predBadge}</td>
+          <td class="text-info">${(it.confidence * 100).toFixed(1)}%</td>
+          <td class="text-warning">${(it.defect_probability * 100).toFixed(1)}%</td>
+          <td>${revBadge}</td>
+          <td>${adminBadge}</td>
+          <td class="text-end">
+            <button class="btn btn-outline-info btn-sm py-0 px-2" onclick="viewDetails('${it.inspection_id}')" title="View Inspection Details">
+              <i class="bi bi-eye"></i>
+            </button>
+            ${isDef ? `
+            <button class="btn btn-warning btn-sm py-0 px-2 ms-1 text-dark fw-bold" onclick="openOrCreateIncident('${it.inspection_id}')" title="Create Quality Incident">
+              <i class="bi bi-shield-exclamation me-1"></i>Create Incident
+            </button>` : `
+            <button class="btn btn-outline-secondary btn-sm py-0 px-2 ms-1 text-light" onclick="openOrCreateIncident('${it.inspection_id}')" title="Test Normal Rejection Rule">
+              <i class="bi bi-x-circle me-1"></i>Create Incident
+            </button>`}
+          </td>
+        </tr>
+      `;
+    });
+  }
+
+  function filterHistory() {
+    const q = document.getElementById('searchInput').value.toLowerCase();
+    const c = document.getElementById('classFilter').value;
+    const r = document.getElementById('reviewFilter').value;
+
+    const filtered = allInspections.filter(it => {
+      const matchQ = it.inspection_id.toLowerCase().includes(q) || it.original_filename.toLowerCase().includes(q);
+      const matchC = !c || (it.predicted_class === c);
+      let matchR = true;
+      if (r === 'UNREVIEWED') matchR = !it.review;
+      else if (r) matchR = it.review && it.review.decision === r;
+
+      return matchQ && matchC && matchR;
+    });
+
+    renderTable(filtered);
+  }
+
+  function resetFilters() {
+    document.getElementById('searchInput').value = '';
+    document.getElementById('classFilter').value = '';
+    document.getElementById('reviewFilter').value = '';
+    renderTable(allInspections);
+  }
+
+  function viewDetails(inspId) {
+    const item = allInspections.find(x => x.inspection_id === inspId);
+    if (!item) return;
+
+    document.getElementById('modalInspId').innerText = 'Inspection ' + item.inspection_id;
+    const body = document.getElementById('modalBody');
+
+    const overlayImg = item.annotated_image ? `<img src="${item.annotated_image}" class="img-fluid rounded border border-secondary mb-3" style="max-height: 220px;">` : '';
+    
+    let defectsList = '<p class="text-muted small">No localized defect clusters.</p>';
+    if (item.localization && item.localization.defects && item.localization.defects.length) {
+      defectsList = '<ul class="list-group list-group-flush bg-transparent small">';
+      item.localization.defects.forEach(d => {
+        defectsList += `<li class="list-group-item bg-transparent text-light border-secondary">
+          <strong>${d.label}</strong>: Bounding Box [${d.pixel_box.join(', ')}] &bull; Severity: <span class="badge bg-${d.severity === 'High' ? 'danger' : 'warning'}">${d.severity}</span> (${d.pixel_count} px)
+        </li>`;
+      });
+      defectsList += '</ul>';
+    }
+
+    body.innerHTML = `
+      <div class="row g-3">
+        <div class="col-md-5 text-center">
+          ${overlayImg}
+          <div class="small text-secondary font-monospace">SHA-256: ${item.image_hash || 'N/A'}</div>
+        </div>
+        <div class="col-md-7">
+          <h5 class="fw-bold ${item.predicted_class === 'Defective' ? 'text-danger' : 'text-success'} mb-2">
+            AI Classification: ${item.predicted_class}
+          </h5>
+          <p class="small text-secondary mb-3">Model: <code>${item.model_version}</code> &bull; Confidence: <strong>${(item.confidence * 100).toFixed(1)}%</strong> &bull; Defect Prob: <strong>${(item.defect_probability * 100).toFixed(1)}%</strong></p>
+          
+          <h6 class="small fw-bold text-uppercase text-info">Defect Localization</h6>
+          ${defectsList}
+
+          <hr class="border-secondary my-3">
+          <h6 class="small fw-bold text-uppercase text-warning">Supervisor Review</h6>
+          <p class="small mb-0 text-light">
+            ${item.review ? `<strong>${item.review.decision}</strong> (${item.review.reviewed_class}) by ${item.review.reviewer_username}: "${item.review.comments || 'No remarks'}" &bull; Admin Status: <strong>${item.review.admin_approval}</strong>` : 'Unreviewed by supervisor.'}
+          </p>
+
+          <div class="mt-3 pt-2 border-top border-secondary">
+            <button class="btn ${item.predicted_class === 'Defective' ? 'btn-warning text-dark' : 'btn-outline-secondary text-light'} btn-sm w-100 fw-bold" onclick="openOrCreateIncident('${item.inspection_id}')">
+              <i class="bi bi-shield-exclamation me-1"></i> ${item.predicted_class === 'Defective' ? 'Create / Open Quality Incident Assistant' : 'Attempt Incident Creation (Verify Rejection Rule)'}
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    new bootstrap.Modal(document.getElementById('inspectionModal')).show();
+  }
+
+  function openOrCreateIncident(inspId) {
+    fetch(`/api/incidents/create/${inspId}`, {
+      method: 'POST',
+      headers: {
+        'X-CSRFToken': '{{ csrf_token }}',
+        'Content-Type': 'application/json'
+      }
+    })
+    .then(async res => {
+      const data = await res.json();
+      if (res.ok && data.incident_id) {
+        window.location.href = `/inspections/incidents/${data.incident_id}/`;
+      } else {
+        document.getElementById('rejectionMessageText').innerText = data.detail || data.error || 'Failed to create quality incident.';
+        new bootstrap.Modal(document.getElementById('incidentRejectionModal')).show();
+      }
+    })
+    .catch(err => {
+      alert(err.message || 'Network error accessing incident assistant');
+    });
+  }
+
+  function checkDemoSopStatus() {
+    fetch('/api/incidents/demo/toggle-sop')
+      .then(r => r.json())
+      .then(d => {
+        const btn = document.getElementById('btnToggleSop');
+        const txt = document.getElementById('sopStatusText');
+        if (d.sop_available) {
+          btn.className = 'btn btn-sm btn-outline-success';
+          txt.innerHTML = '<span class="text-success fw-bold">Q-PLATE-02 Available</span> (Click to Simulate Missing)';
+        } else {
+          btn.className = 'btn btn-sm btn-outline-danger';
+          txt.innerHTML = '<span class="text-danger fw-bold">Q-PLATE-02 Missing</span> (Click to Restore)';
+        }
+      })
+      .catch(() => {});
+  }
+
+  function toggleDemoSop() {
+    fetch('/api/incidents/demo/toggle-sop', {
+      method: 'POST',
+      headers: {
+        'X-CSRFToken': '{{ csrf_token }}',
+        'Content-Type': 'application/json'
+      }
+    })
+    .then(r => r.json())
+    .then(d => {
+      alert(d.message);
+      checkDemoSopStatus();
+    });
+  }
+
+  let sortDirections = {};
+  function sortHistoryTable(columnIndex) {
+    const table = document.getElementById('historyTable');
+    const tbody = table.querySelector('tbody');
+    const rows = Array.from(tbody.querySelectorAll('tr'));
+    if (!rows.length || rows[0].children.length < 10) return;
+
+    sortDirections[columnIndex] = !sortDirections[columnIndex];
+    const isAsc = sortDirections[columnIndex];
+
+    rows.sort((rowA, rowB) => {
+      const cellA = rowA.children[columnIndex].innerText.trim();
+      const cellB = rowB.children[columnIndex].innerText.trim();
+
+      const numA = parseFloat(cellA.replace(/[^0-9.-]/g, ''));
+      const numB = parseFloat(cellB.replace(/[^0-9.-]/g, ''));
+      if (!isNaN(numA) && !isNaN(numB) && cellA.includes('%')) {
+        return isAsc ? numA - numB : numB - numA;
+      }
+
+      const dateA = Date.parse(cellA);
+      const dateB = Date.parse(cellB);
+      if (!isNaN(dateA) && !isNaN(dateB)) {
+        return isAsc ? dateA - dateB : dateB - dateA;
+      }
+
+      return isAsc ? cellA.localeCompare(cellB) : cellB.localeCompare(cellA);
+    });
+
+    rows.forEach(r => tbody.appendChild(r));
+  }
+
+  window.addEventListener('DOMContentLoaded', () => {
+    loadHistory();
+    checkDemoSopStatus();
+  });
+</script>
+
+<!-- Rejection Modal -->
+<div class="modal fade" id="incidentRejectionModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content bg-dark border-danger text-light">
+      <div class="modal-header border-danger py-2">
+        <h6 class="modal-title font-monospace text-danger">
+          <i class="bi bi-x-octagon-fill me-2"></i>Validation Demonstration: Rejection Enforced
+        </h6>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body p-4">
+        <div class="alert alert-danger py-3 px-3 mb-3 small font-monospace" id="rejectionMessageText">
+          Inspection validation rejected.
+        </div>
+        <div class="text-secondary small">
+          <i class="bi bi-info-circle text-info me-1"></i>
+          <strong>Procedural Grounding Rule:</strong> Per Section 5 of Master Specifications, only completed inspections with immutable Defective predictions are eligible for incident creation. Normal inspections are rejected and cannot create quality incidents.
+        </div>
+      </div>
+      <div class="modal-footer border-secondary py-2">
+        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
